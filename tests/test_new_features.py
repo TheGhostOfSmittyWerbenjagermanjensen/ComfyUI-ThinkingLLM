@@ -132,7 +132,7 @@ def build_loader_test_stubs() -> dict[str, types.ModuleType]:
             get_filename_list=lambda *args, **kwargs: [],
             get_full_path_or_raise=lambda category, filename: str(PKG / filename),
         ),
-        "AILab_StreamDisplay": build_stub_module(
+        "thinkingllm_modules.AILab_StreamDisplay": build_stub_module(
             "AILab_StreamDisplay",
             StreamDegenerationError=stream_degeneration_error,
             StreamDegenerationGuard=type("StreamDegenerationGuard", (), {"__init__": lambda self, *args, **kwargs: None, "push": lambda self, text: None}),
@@ -145,14 +145,14 @@ def build_loader_test_stubs() -> dict[str, types.ModuleType]:
             extract_stream_token=lambda chunk: {"reasoning": "", "content": (chunk.get("choices") or [{}])[0].get("delta", {}).get("content", "")},
             strip_degenerate_repetition=lambda text, *args, **kwargs: text,
         ),
-        "AILab_LlamaCppInstaller": build_stub_module(
+        "thinkingllm_modules.AILab_LlamaCppInstaller": build_stub_module(
             "AILab_LlamaCppInstaller",
             ensure_llama_cpp_backend=lambda *args, **kwargs: object(),
             format_llama_cpp_backend_info=lambda info=None: "stub backend",
             get_last_llama_cpp_backend_info=lambda: {"gpu_offload": None, "vision_handlers": ["Qwen3VLChatHandler"]},
             relax_windows_dll_directory_for_long_paths=contextlib.nullcontext,
         ),
-        "AILab_OutputCleaner": build_stub_module(
+        "thinkingllm_modules.AILab_OutputCleaner": build_stub_module(
             "AILab_OutputCleaner",
             OUTPUT_CLEANER_VERSION=4,
             OutputCleanConfig=output_clean_config,
@@ -170,7 +170,7 @@ def build_loader_test_stubs() -> dict[str, types.ModuleType]:
         ),
         "comfy": comfy_package,
         "comfy.model_management": comfy_model_management,
-        "AILab_QwenVL": build_stub_module(
+        "thinkingllm_modules.AILab_QwenVL": build_stub_module(
             "AILab_QwenVL",
             ATTENTION_MODES=["auto"],
             HF_ALL_MODELS={"stub-model": {}},
@@ -236,8 +236,8 @@ def load_thinkingllm_loader_subset(
     node_filenames = node_filenames or []
     tracked_names = [
         package_name,
-        *[Path(filename).stem for filename in module_filenames],
-        *[Path(filename).stem for filename in node_filenames],
+        *[f"thinkingllm_modules.{Path(filename).stem}" for filename in module_filenames],
+        *[f"thinkingllm_modules.{Path(filename).stem}" for filename in node_filenames],
     ]
     previous_modules = {
         name: sys.modules[name]
@@ -259,6 +259,10 @@ def load_thinkingllm_loader_subset(
     try:
         with mock.patch.dict(sys.modules, build_loader_test_stubs(), clear=False):
             with mock.patch("os.listdir", side_effect=fake_listdir):
+                # The modules under test must be imported from their real files,
+                # not satisfied by a same-named stub.
+                for name in tracked_names[1:]:
+                    sys.modules.pop(name, None)
                 spec = importlib.util.spec_from_file_location(package_name, PKG / "__init__.py")
                 if spec is None or spec.loader is None:
                     raise AssertionError("failed to create loader spec for ThinkingLLM package")
@@ -797,7 +801,7 @@ class TestModelRecommendations(unittest.TestCase):
                 "AILab_QwenVL_GGUF.py",
                 "thinkingllm_qwen38_vision_catalog_test",
             )
-            with mock.patch.dict(sys.modules, {"AILab_QwenVL_GGUF": vision_module}, clear=False):
+            with mock.patch.dict(sys.modules, {"thinkingllm_modules.AILab_QwenVL_GGUF": vision_module}, clear=False):
                 prompt_module = load_module_from_file(
                     "AILab_QwenVL_GGUF_PromptEnhancer.py",
                     "thinkingllm_qwen38_prompt_catalog_test",
@@ -943,7 +947,7 @@ class TestModelRecommendations(unittest.TestCase):
 
     def test_minimax_reference_requires_a_custom_target_prompt(self):
         stub_modules = build_loader_test_stubs()
-        stub_modules.pop("AILab_QwenVL", None)
+        stub_modules.pop("thinkingllm_modules.AILab_QwenVL", None)
         with mock.patch.dict(sys.modules, stub_modules, clear=False):
             module = load_module_from_file("AILab_QwenVL.py", "thinkingllm_minimax_reference_validation_test")
 
@@ -1109,7 +1113,7 @@ class TestModelRecommendations(unittest.TestCase):
 
     def test_video_duration_normalization_and_native_output_enforcement(self):
         stub_modules = build_loader_test_stubs()
-        stub_modules.pop("AILab_QwenVL", None)
+        stub_modules.pop("thinkingllm_modules.AILab_QwenVL", None)
         with mock.patch.dict(sys.modules, stub_modules, clear=False):
             module = load_module_from_file("AILab_QwenVL.py", "thinkingllm_video_duration_test")
 
@@ -1170,7 +1174,7 @@ class TestModelRecommendations(unittest.TestCase):
 
     def test_video_duration_context_and_cache_use_effective_duration(self):
         stub_modules = build_loader_test_stubs()
-        stub_modules.pop("AILab_QwenVL", None)
+        stub_modules.pop("thinkingllm_modules.AILab_QwenVL", None)
         with mock.patch.dict(sys.modules, stub_modules, clear=False):
             module = load_module_from_file("AILab_QwenVL.py", "thinkingllm_video_duration_cache_test")
 
@@ -1241,7 +1245,7 @@ class TestModelRecommendations(unittest.TestCase):
 
     def test_minimax_h3_output_is_normalized_without_becoming_a_schema_gate(self):
         stub_modules = build_loader_test_stubs()
-        stub_modules.pop("AILab_QwenVL", None)
+        stub_modules.pop("thinkingllm_modules.AILab_QwenVL", None)
         with mock.patch.dict(sys.modules, stub_modules, clear=False):
             module = load_module_from_file("AILab_QwenVL.py", "thinkingllm_minimax_contract_test")
 
@@ -1356,7 +1360,7 @@ class TestModelRecommendations(unittest.TestCase):
 
     def test_minimax_dialogue_preflight_fidelity_and_format_recovery(self):
         stub_modules = build_loader_test_stubs()
-        stub_modules.pop("AILab_QwenVL", None)
+        stub_modules.pop("thinkingllm_modules.AILab_QwenVL", None)
         with mock.patch.dict(sys.modules, stub_modules, clear=False):
             module = load_module_from_file("AILab_QwenVL.py", "thinkingllm_minimax_dialogue_preflight_test")
 
@@ -1498,7 +1502,7 @@ class TestModelRecommendations(unittest.TestCase):
                 self.assertIn("validate_minimax_source_duration(", read_source(filename))
 
     def test_output_cleaner_preserves_structured_video_prompt_after_thinking(self):
-        from AILab_OutputCleaner import OutputCleanConfig, clean_model_output
+        from thinkingllm_modules.AILab_OutputCleaner import OutputCleanConfig, clean_model_output
 
         raw = (
             "<think>\nFirst, I need to plan the output.\nThen, I will write it.\n</think>\n\n"
@@ -1517,14 +1521,14 @@ class TestModelRecommendations(unittest.TestCase):
         self.assertLess(cleaned.index("overall_soundscape"), cleaned.index("non_diegetic_music"))
 
     def test_output_cleaner_still_drops_actual_leading_planning_paragraph(self):
-        from AILab_OutputCleaner import OutputCleanConfig, clean_model_output
+        from thinkingllm_modules.AILab_OutputCleaner import OutputCleanConfig, clean_model_output
 
         raw = "First: I need to plan this response.\n\nA cinematic close-up of a dancer in rain."
         cleaned = clean_model_output(raw, OutputCleanConfig(mode="prompt"))
         self.assertEqual(cleaned, "A cinematic close-up of a dancer in rain.")
 
     def test_output_cleaner_returns_only_final_channel_content(self):
-        from AILab_OutputCleaner import OutputCleanConfig, clean_model_output
+        from thinkingllm_modules.AILab_OutputCleaner import OutputCleanConfig, clean_model_output
 
         raw = (
             "<|start|>assistant<|channel|>analysis<|message|>I should inspect the image first."
@@ -1536,7 +1540,7 @@ class TestModelRecommendations(unittest.TestCase):
         self.assertEqual(cleaned, "The image shows a red fox.")
 
     def test_output_cleaner_removes_mirrored_channel_reasoning_before_plain_final(self):
-        from AILab_OutputCleaner import OutputCleanConfig, clean_model_output
+        from thinkingllm_modules.AILab_OutputCleaner import OutputCleanConfig, clean_model_output
 
         raw = "<|channel>I should inspect the image first.<channel|>The image shows a red fox."
         cleaned = clean_model_output(raw, OutputCleanConfig(mode="text"))
@@ -1544,7 +1548,7 @@ class TestModelRecommendations(unittest.TestCase):
         self.assertEqual(cleaned, "The image shows a red fox.")
 
     def test_output_cleaner_drops_channel_reasoning_without_final(self):
-        from AILab_OutputCleaner import OutputCleanConfig, clean_model_output
+        from thinkingllm_modules.AILab_OutputCleaner import OutputCleanConfig, clean_model_output
 
         raw = "<|start|>assistant<|channel|>analysis<|message|>I should inspect the image first.<|end|>"
         cleaned = clean_model_output(raw, OutputCleanConfig(mode="text"))
@@ -1552,7 +1556,7 @@ class TestModelRecommendations(unittest.TestCase):
         self.assertEqual(cleaned, "")
 
     def test_output_cleaner_handles_final_only_and_channel_token_variants(self):
-        from AILab_OutputCleaner import OutputCleanConfig, clean_model_output
+        from thinkingllm_modules.AILab_OutputCleaner import OutputCleanConfig, clean_model_output
 
         cases = (
             "<|channel|>final<|message|>Final answer.<|end|>",
@@ -1565,7 +1569,7 @@ class TestModelRecommendations(unittest.TestCase):
                 self.assertEqual(cleaned, "Final answer.")
 
     def test_output_cleaner_keeps_plain_final_after_completed_reasoning(self):
-        from AILab_OutputCleaner import OutputCleanConfig, clean_model_output
+        from thinkingllm_modules.AILab_OutputCleaner import OutputCleanConfig, clean_model_output
 
         raw = "<|channel|>reasoning<|message|>Private draft.<|end|>Public answer."
         cleaned = clean_model_output(raw, OutputCleanConfig(mode="text"))
@@ -1573,7 +1577,7 @@ class TestModelRecommendations(unittest.TestCase):
         self.assertEqual(cleaned, "Public answer.")
 
     def test_output_cleaner_uses_last_final_channel(self):
-        from AILab_OutputCleaner import OutputCleanConfig, clean_model_output
+        from thinkingllm_modules.AILab_OutputCleaner import OutputCleanConfig, clean_model_output
 
         raw = (
             "<|channel|>final<|message|>Discarded answer.<|end|>"
@@ -1585,7 +1589,7 @@ class TestModelRecommendations(unittest.TestCase):
         self.assertEqual(cleaned, "Correct answer.")
 
     def test_output_cleaner_drops_unclosed_channel_reasoning(self):
-        from AILab_OutputCleaner import OutputCleanConfig, clean_model_output
+        from thinkingllm_modules.AILab_OutputCleaner import OutputCleanConfig, clean_model_output
 
         raw = "<|channel|>thinking<|message|>An unfinished private draft"
         cleaned = clean_model_output(raw, OutputCleanConfig(mode="text"))
@@ -1593,7 +1597,7 @@ class TestModelRecommendations(unittest.TestCase):
         self.assertEqual(cleaned, "")
 
     def test_output_cleaner_preserves_ambiguous_or_literal_channel_text(self):
-        from AILab_OutputCleaner import OutputCleanConfig, clean_model_output
+        from thinkingllm_modules.AILab_OutputCleaner import OutputCleanConfig, clean_model_output
 
         cases = (
             "<|channel>Final answer only.<channel|>",
@@ -1605,7 +1609,7 @@ class TestModelRecommendations(unittest.TestCase):
                 self.assertEqual(cleaned, raw)
 
     def test_output_cleaner_preserves_channel_protocol_when_think_stripping_is_disabled(self):
-        from AILab_OutputCleaner import OutputCleanConfig, clean_model_output
+        from thinkingllm_modules.AILab_OutputCleaner import OutputCleanConfig, clean_model_output
 
         raw = "<|channel|>analysis<|message|>Private draft.<|end|>"
         cleaned = clean_model_output(raw, OutputCleanConfig(mode="text", strip_think=False))
@@ -1910,7 +1914,7 @@ class TestModelRecommendations(unittest.TestCase):
                 self.assertNotIn("stream_display.push(display_token)", source)
 
     def test_stream_token_extractor_handles_reasoning_content(self):
-        from AILab_StreamDisplay import extract_stream_token
+        from thinkingllm_modules.AILab_StreamDisplay import extract_stream_token
         # Reasoning chunk
         chunk = {"choices": [{"delta": {"reasoning_content": "Let me think...", "content": ""}}]}
         self.assertEqual(extract_stream_token(chunk), {"reasoning": "Let me think...", "content": ""})
@@ -1981,7 +1985,7 @@ class TestModelRecommendations(unittest.TestCase):
         self.assertEqual(cleaned, "")
 
     def test_compact_stream_display_does_not_flush_unstyled_tail(self):
-        from AILab_StreamDisplay import TerminalStreamDisplay
+        from thinkingllm_modules.AILab_StreamDisplay import TerminalStreamDisplay
         import io
 
         display = TerminalStreamDisplay("UnitTest", flush_interval=999, min_chunk_chars=999, compact=True, line_width=24)
@@ -1999,7 +2003,7 @@ class TestModelRecommendations(unittest.TestCase):
         self.assertIn("words", output)
 
     def test_terminal_display_uses_ascii_safe_typographic_punctuation(self):
-        from AILab_StreamDisplay import TerminalStreamDisplay
+        from thinkingllm_modules.AILab_StreamDisplay import TerminalStreamDisplay
         import io
 
         original = "\u201cThat\u2019s useful\u2026 really\u201d \u2014 Peter"
@@ -2014,7 +2018,7 @@ class TestModelRecommendations(unittest.TestCase):
         self.assertEqual(original, "\u201cThat\u2019s useful\u2026 really\u201d \u2014 Peter")
 
     def test_terminal_display_strips_terminal_control_sequences(self):
-        from AILab_StreamDisplay import TerminalStreamDisplay, _terminal_safe_text
+        from thinkingllm_modules.AILab_StreamDisplay import TerminalStreamDisplay, _terminal_safe_text
         import io
 
         display = TerminalStreamDisplay("UnitTest", compact=True, line_width=80)
@@ -2032,7 +2036,7 @@ class TestModelRecommendations(unittest.TestCase):
         self.assertEqual("first line\nsecond\tline", _terminal_safe_text("first line\nsecond\tline"))
 
     def test_stream_degeneracy_guard_catches_repeated_word_loop(self):
-        from AILab_StreamDisplay import StreamDegenerationError, StreamDegenerationGuard, strip_degenerate_repetition
+        from thinkingllm_modules.AILab_StreamDisplay import StreamDegenerationError, StreamDegenerationGuard, strip_degenerate_repetition
 
         guard = StreamDegenerationGuard(repeated_word_limit=5)
         with self.assertRaises(StreamDegenerationError):
@@ -2110,7 +2114,7 @@ class TestSharedComfyUITextEncoders(unittest.TestCase):
             return FakeClip()
 
         stub_modules = build_loader_test_stubs()
-        stub_modules.pop("AILab_QwenVL", None)
+        stub_modules.pop("thinkingllm_modules.AILab_QwenVL", None)
         stub_modules["folder_paths"].get_filename_list = lambda category: filenames if category == "text_encoders" else []
         stub_modules["folder_paths"].get_full_path_or_raise = lambda category, filename: str(PKG / filename)
         comfy_sd = build_stub_module("comfy.sd", load_clip=load_clip)
@@ -2164,7 +2168,7 @@ class TestHuggingFaceTokenSupport(unittest.TestCase):
 
     def _load_qwenvl_with_stubs(self):
         stub_modules = build_loader_test_stubs()
-        stub_modules.pop("AILab_QwenVL", None)
+        stub_modules.pop("thinkingllm_modules.AILab_QwenVL", None)
         with mock.patch.dict(sys.modules, stub_modules, clear=False):
             return load_module_from_file("AILab_QwenVL.py", "thinkingllm_qwenvl_hf_token_test")
 
@@ -2299,7 +2303,7 @@ class TestHuggingFaceTokenSupport(unittest.TestCase):
     def test_gated_gguf_stops_before_download_when_token_is_missing(self):
         hf_module = self._load_qwenvl_with_stubs()
         stubs = build_loader_test_stubs()
-        stubs["AILab_QwenVL"] = hf_module
+        stubs["thinkingllm_modules.AILab_QwenVL"] = hf_module
         with mock.patch.dict(sys.modules, stubs, clear=False):
             gguf_module = load_module_from_file("AILab_QwenVL_GGUF.py", "thinkingllm_gated_gguf_policy_test")
 
@@ -3583,7 +3587,7 @@ class TestGGUFWindllRuntimeFallback(unittest.TestCase):
                         folder_names_and_paths={"LLM": ([str(shared_llm)], set())},
                         get_folder_paths=lambda name: [str(shared_llm)] if name == "LLM" else [],
                     ),
-                    "AILab_LlamaCppInstaller": installer_module,
+                    "thinkingllm_modules.AILab_LlamaCppInstaller": installer_module,
                 }
             )
 
@@ -3592,7 +3596,7 @@ class TestGGUFWindllRuntimeFallback(unittest.TestCase):
                     "AILab_QwenVL_GGUF.py",
                     "thinkingllm_gguf_prompt_extra_llm_vision_dependency_test",
                 )
-                with mock.patch.dict(sys.modules, {"AILab_QwenVL_GGUF": vision_module}, clear=False):
+                with mock.patch.dict(sys.modules, {"thinkingllm_modules.AILab_QwenVL_GGUF": vision_module}, clear=False):
                     module = load_module_from_file(
                         "AILab_QwenVL_GGUF_PromptEnhancer.py",
                         "thinkingllm_gguf_prompt_extra_llm_reuse_test",
@@ -3674,7 +3678,7 @@ class TestGGUFWindllRuntimeFallback(unittest.TestCase):
                         folder_names_and_paths={"LLM": ([str(shared_llm)], set())},
                         get_folder_paths=lambda name: [str(shared_llm)] if name == "LLM" else [],
                     ),
-                    "AILab_LlamaCppInstaller": installer_module,
+                    "thinkingllm_modules.AILab_LlamaCppInstaller": installer_module,
                     "llama_cpp": build_stub_module("llama_cpp", llama_chat_format=chat_format_module),
                     "llama_cpp.llama_chat_format": chat_format_module,
                 }
@@ -3776,7 +3780,7 @@ class TestGGUFWindllRuntimeFallback(unittest.TestCase):
                         folder_names_and_paths={"LLM": ([str(shared_llm)], set())},
                         get_folder_paths=lambda name: [str(shared_llm)] if name == "LLM" else [],
                     ),
-                    "AILab_LlamaCppInstaller": installer_module,
+                    "thinkingllm_modules.AILab_LlamaCppInstaller": installer_module,
                     "llama_cpp": build_stub_module("llama_cpp", llama_chat_format=chat_format_module),
                     "llama_cpp.llama_chat_format": chat_format_module,
                 }
@@ -3861,7 +3865,7 @@ class TestGGUFWindllRuntimeFallback(unittest.TestCase):
                         folder_names_and_paths={"LLM": ([str(shared_llm)], set())},
                         get_folder_paths=lambda name: [str(shared_llm)] if name == "LLM" else [],
                     ),
-                    "AILab_LlamaCppInstaller": installer_module,
+                    "thinkingllm_modules.AILab_LlamaCppInstaller": installer_module,
                 }
             )
 
@@ -3870,7 +3874,7 @@ class TestGGUFWindllRuntimeFallback(unittest.TestCase):
                     "AILab_QwenVL_GGUF.py",
                     "thinkingllm_gguf_prompt_google_gemma_vision_dependency_test",
                 )
-                with mock.patch.dict(sys.modules, {"AILab_QwenVL_GGUF": vision_module}, clear=False):
+                with mock.patch.dict(sys.modules, {"thinkingllm_modules.AILab_QwenVL_GGUF": vision_module}, clear=False):
                     module = load_module_from_file(
                         "AILab_QwenVL_GGUF_PromptEnhancer.py",
                         "thinkingllm_gguf_prompt_google_gemma_alias_reuse_test",
@@ -3938,7 +3942,7 @@ class TestGGUFWindllRuntimeFallback(unittest.TestCase):
         stub_modules = build_loader_test_stubs()
         stub_modules.update(
             {
-                "AILab_LlamaCppInstaller": installer_module,
+                "thinkingllm_modules.AILab_LlamaCppInstaller": installer_module,
                 "llama_cpp": build_stub_module("llama_cpp", llama_chat_format=chat_format_module),
                 "llama_cpp.llama_chat_format": chat_format_module,
             }
@@ -4039,7 +4043,7 @@ class TestGGUFWindllRuntimeFallback(unittest.TestCase):
         stub_modules = build_loader_test_stubs()
         stub_modules.update(
             {
-                "AILab_LlamaCppInstaller": installer_module,
+                "thinkingllm_modules.AILab_LlamaCppInstaller": installer_module,
                 "llama_cpp": build_stub_module("llama_cpp", llama_chat_format=chat_format_module),
                 "llama_cpp.llama_chat_format": chat_format_module,
             }
@@ -4129,7 +4133,7 @@ class TestGGUFWindllRuntimeFallback(unittest.TestCase):
         stub_modules = build_loader_test_stubs()
         stub_modules.update(
             {
-                "AILab_LlamaCppInstaller": installer_module,
+                "thinkingllm_modules.AILab_LlamaCppInstaller": installer_module,
                 "llama_cpp": build_stub_module("llama_cpp", llama_chat_format=chat_format_module),
                 "llama_cpp.llama_chat_format": chat_format_module,
             }
@@ -4319,7 +4323,7 @@ class TestGGUFWindllRuntimeFallback(unittest.TestCase):
             relax_windows_dll_directory_for_long_paths=contextlib.nullcontext,
         )
         stub_modules = build_loader_test_stubs()
-        stub_modules["AILab_LlamaCppInstaller"] = installer_module
+        stub_modules["thinkingllm_modules.AILab_LlamaCppInstaller"] = installer_module
         stub_modules["comfy.model_management"].get_torch_device = lambda: types.SimpleNamespace(type="cuda", index=0)
 
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -4406,7 +4410,7 @@ class TestGGUFWindllRuntimeFallback(unittest.TestCase):
         stub_modules = build_loader_test_stubs()
         stub_modules.update(
             {
-                "AILab_LlamaCppInstaller": installer_module,
+                "thinkingllm_modules.AILab_LlamaCppInstaller": installer_module,
                 "llama_cpp": build_stub_module("llama_cpp", llama_chat_format=chat_format_module),
                 "llama_cpp.llama_chat_format": chat_format_module,
             }
@@ -4500,7 +4504,7 @@ class TestGGUFWindllRuntimeFallback(unittest.TestCase):
         stub_modules = build_loader_test_stubs()
         stub_modules.update(
             {
-                "AILab_LlamaCppInstaller": installer_module,
+                "thinkingllm_modules.AILab_LlamaCppInstaller": installer_module,
                 "llama_cpp": build_stub_module("llama_cpp", llama_chat_format=chat_format_module),
                 "llama_cpp.llama_chat_format": chat_format_module,
             }
@@ -4881,7 +4885,7 @@ class TestGGUFWindllRuntimeFallback(unittest.TestCase):
 
     def test_gguf_prompt_enhancer_cutoff_is_dynamic_without_backend_budget_api(self):
         stubs = build_loader_test_stubs()
-        stubs["AILab_QwenVL_GGUF"] = build_stub_module(
+        stubs["thinkingllm_modules.AILab_QwenVL_GGUF"] = build_stub_module(
             "AILab_QwenVL_GGUF",
             construct_llama_safely=lambda *args, **kwargs: None,
             read_gguf_architecture=lambda *args, **kwargs: "qwen35",
@@ -5165,7 +5169,7 @@ class TestGGUFWindllRuntimeFallback(unittest.TestCase):
 
     def test_gguf_video_prompt_enhancer_retries_unfinished_thinking_with_schema_prefill(self):
         stubs = build_loader_test_stubs()
-        stubs["AILab_QwenVL_GGUF"] = build_stub_module(
+        stubs["thinkingllm_modules.AILab_QwenVL_GGUF"] = build_stub_module(
             "AILab_QwenVL_GGUF",
             construct_llama_safely=lambda *args, **kwargs: None,
             read_gguf_architecture=lambda *args, **kwargs: "qwen35",
@@ -5256,7 +5260,7 @@ class TestGGUFWindllRuntimeFallback(unittest.TestCase):
 
     def test_gguf_video_prompt_acceptance_is_not_a_schema_gate(self):
         stubs = build_loader_test_stubs()
-        stubs["AILab_QwenVL_GGUF"] = build_stub_module(
+        stubs["thinkingllm_modules.AILab_QwenVL_GGUF"] = build_stub_module(
             "AILab_QwenVL_GGUF",
             construct_llama_safely=lambda *args, **kwargs: None,
             read_gguf_architecture=lambda *args, **kwargs: "qwen35",

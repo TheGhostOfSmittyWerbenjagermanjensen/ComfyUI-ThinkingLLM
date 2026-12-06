@@ -9,13 +9,18 @@
 }
 """
 
-import importlib.util
+import importlib
 import os
 import sys
 
 # Get the directory of the current script
 current_dir = os.path.dirname(__file__)
 sys.path.insert(0, current_dir)
+
+# Node modules are imported as thinkingllm_modules.<name> rather than by bare
+# file name, so they cannot collide with ComfyUI's own modules or with
+# same-named modules from another custom node pack.
+MODULE_NAMESPACE = "thinkingllm_modules"
 
 NODE_CLASS_MAPPINGS = {}
 NODE_DISPLAY_NAME_MAPPINGS = {}
@@ -64,12 +69,7 @@ def load_modules_from_directory(directory):
                     continue
 
             try:
-                spec = importlib.util.spec_from_file_location(module_name, file_path)
-                if spec is None or spec.loader is None:
-                    raise ImportError(f"Unable to create import spec for {module_name}")
-                module = importlib.util.module_from_spec(spec)
-                sys.modules[module_name] = module
-                spec.loader.exec_module(module)
+                module = importlib.import_module(f"{MODULE_NAMESPACE}.{module_name}")
 
                 if hasattr(module, "NODE_CLASS_MAPPINGS"):
                     NODE_CLASS_MAPPINGS.update(module.NODE_CLASS_MAPPINGS)
